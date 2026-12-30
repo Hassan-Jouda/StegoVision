@@ -100,7 +100,9 @@ class ExtractLab:
                     if target.exists():
                         self.error(self.t("A file with this name already exists in the selected folder.","يوجد ملف بهذا الاسم في المجلد المحدد."))
                         return
-                    target.write_bytes(self.file_payload)
+                    file_header=4+2+4+32
+                    payload_start=file_header+len(self.file_name.encode("utf-8"))
+                    target.write_bytes(self.file_payload[payload_start:])
                     self.read_status.setText(self.t("File extracted and verified. Open it manually below.","تم استخراج الملف والتحقق منه. يمكنك فتحه يدويًا أدناه."))
                     self.open_attachment_button.setEnabled(True)
                     self.extracted_path=target

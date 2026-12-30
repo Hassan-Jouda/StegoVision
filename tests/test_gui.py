@@ -1,8 +1,11 @@
 import os
+import pytest
 os.environ.setdefault("QT_QPA_PLATFORM","offscreen")
 from PySide6.QtCore import QEventLoop,QTimer
 from PySide6.QtWidgets import QApplication,QFileDialog
 from ui.main_window import Studio
+from core.image_processor import sample
+from core.steganography import embed_file
 from PySide6.QtCore import QSettings, Qt
 
 
@@ -55,4 +58,29 @@ def test_gui_roundtrip(tmp_path,monkeypatch):
     settle(window)
     assert "transform" in window.results
     assert not errors
+    window.close()
+
+
+def test_gui_attached_pdf_extracts_exact_bytes(tmp_path,monkeypatch):
+    app=QApplication.instance() or QApplication([])
+    window=Studio()
+    window.error=pytest.fail
+    window.new_sample()
+    source=tmp_path/"course.pdf"
+    payload=b"%PDF-1.4\n"+bytes(range(256))*11
+    source.write_bytes(payload)
+    carrier=tmp_path/"carrier.png"
+    output=tmp_path/"output"
+    output.mkdir()
+    window.attachment_path=str(source)
+    window.mode.setCurrentIndex(0)
+    monkeypatch.setattr(window,"destination",lambda *args:str(carrier))
+    window.save_message()
+    settle(window)
+    window.receive_file(str(carrier))
+    settle(window)
+    assert window.file_name==source.name
+    monkeypatch.setattr(QFileDialog,"getExistingDirectory",lambda *args:str(output))
+    window.extract_attachment()
+    assert (output/source.name).read_bytes()==payload
     window.close()
