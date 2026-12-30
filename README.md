@@ -1,5 +1,6 @@
 # StegoVision
 
+Offline desktop app for image steganography, message recovery, image analysis, watermarking, and compression testing. Arabic and English UI.
 استوديو سطح مكتب يعمل محليًا على Windows لكتابة رسالة UTF‑8 داخل صورة، وحفظ الصورة المعدّلة، ثم قراءة الرسالة من ملف الصورة المستلمة. تتوفر واجهة عربية من اليمين إلى اليسار وواجهة إنجليزية.
 
 ## إرسال أول رسالة
