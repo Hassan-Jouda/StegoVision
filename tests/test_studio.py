@@ -8,7 +8,7 @@ from core.image_processor import sample
 from core.integrity_checker import checksum, identical
 from core.pixel_analyzer import histograms, pixel, plane
 from core.quality_metrics import compare
-from core.steganography import capacity, embed, extract, MessageError
+from core.steganography import capacity, embed, extract, embed_file, extract_file, MessageError
 from core.watermark_lab import watermark
 from core.reports import export
 
@@ -75,6 +75,27 @@ def test_small_received_photo_and_old_format():
     assert extract(compressed)[0] == MSG
     legacy,_ = load_image("samples/message.png")
     assert extract(legacy)[0] == "وصلت الرسالة من الصورة 🌿"
+
+
+def test_file_attachment_roundtrip_capacity_and_integrity(tmp_path):
+    source=tmp_path/"notes.bin"
+    contents=bytes(range(256))*30
+    source.write_bytes(contents)
+    carrier=sample()
+    encoded=embed_file(carrier,source)
+    encoded_path=tmp_path/"carrier.png"
+    encoded.save(encoded_path)
+    reopened,_=load_image(encoded_path)
+    frame,name=extract_file(reopened)
+    assert name=="notes.bin" and frame[-len(contents):]==contents
+    damaged=np.asarray(reopened).copy()
+    damaged.reshape(-1)[(42+len(name.encode()))*8] ^= 1
+    with pytest.raises(MessageError):
+        extract_file(Image.fromarray(damaged))
+    large=tmp_path/"large.bin"
+    large.write_bytes(b"x"*capacity(carrier,False))
+    with pytest.raises(MessageError):
+        embed_file(carrier,large)
 
 
 def test_analysis():

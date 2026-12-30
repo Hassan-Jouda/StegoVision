@@ -42,7 +42,7 @@ class Dashboard:
         self.sample_again=self.button(row,"Load sample","تحميل العيّنة",self.new_sample)
         self.sample_again.hide()
         self.button(row,"Write a message","كتابة رسالة في صورة",lambda:self.nav.setCurrentRow(1))
-        self.button(row,"Read a received image…","قراءة صورة مستلمة…",self.receive_file)
+        self.button(row,"Read a received image or attachment…","فتح صورة مستلمة أو مرفق…",self.receive_file)
         self.props=self.plain(home)
         self.props.setMaximumHeight(155)
         self.props.hide()

@@ -1,3 +1,5 @@
+from pathlib import Path
+import hashlib
 from PySide6.QtWidgets import QTextEdit, QProgressBar, QFileDialog
 from config import FILTER
 from core.image_loader import load_image
@@ -5,7 +7,7 @@ from ui.extract_lab import read_message
 from core.steganography import embed, capacity
 from core.pixel_analyzer import pixel
 from core.compression_lab import transform
-from core.steganography import extract
+from core.steganography import extract, embed_file, extract_file
 from PIL import Image
 
 
@@ -18,6 +20,11 @@ class EmbedLab:
         self.message.setAcceptRichText(False)
         self.message.setPlaceholderText(self.t("Enter your message…","اكتب رسالتك هنا…"))
         write.addWidget(self.message)
+        file_row=self.row(write)
+        self.attach_button=self.button(file_row,"Attach a file…","إرفاق ملف…",self.choose_attachment)
+        self.file_label=self.label(file_row,"No file attached","لم يتم إرفاق ملف")
+        self.file_label.setObjectName("secondary")
+        self.attachment_path=None
         self.counter=self.label(write,"","")
         self.budget=QProgressBar()
         self.budget.setFixedHeight(7)
@@ -44,8 +51,22 @@ class EmbedLab:
         used=len(msg.encode())
         fits=bool(self.image and used and used<=cap and (not robust or min(self.image.size)>=512))
         self.encode_button.setEnabled(fits)
+        self.attach_button.setEnabled(not robust)
+        if self.attachment_path:
+            fits=bool(self.image and not robust and self.attachment_fits())
+            self.encode_button.setEnabled(fits)
         self.budget.setRange(0,max(1,cap))
         self.budget.setValue(min(used,cap))
+        if self.attachment_path:
+            try:
+                file_bytes=Path(self.attachment_path).stat().st_size
+            except OSError:
+                file_bytes=0
+            available=max(0,(self.image.width*self.image.height*3)//8-42-len(Path(self.attachment_path).name.encode("utf-8"))) if self.image and not robust else 0
+            self.counter.setText(self.t("File size / capacity","حجم الملف / السعة")+f"   {file_bytes:,} / {available:,} bytes")
+            self.hint.setText(self.t("Files use exact PNG pixel storage. PNG compression, JPEG conversion or resizing can destroy the attachment.","تُضمّن الملفات في بكسلات PNG بدقة. قد يفسدها تحويل JPEG أو تغيير الأبعاد.") if fits else
+                self.t("Choose a smaller file or a larger image in exact PNG mode.","اختر ملفًا أصغر أو صورة أكبر في وضع PNG الدقيق."))
+            return
         self.counter.setText(self.t("Characters · bits · bytes / capacity","أحرف · بتات · بايت / السعة")+f"     {len(msg)}   ·   {len(msg.encode())*8}   ·   {len(msg.encode())} / {cap}")
         self.hint.setText(self.t("Repeated brightness patterns tolerate some JPEG compression. Minimum 512 × 512. Test the received copy.",
             "تتكرر الرسالة في أنماط سطوع تتحمل بعض ضغط JPEG. الحد الأدنى 512 × 512. اختبر النسخة المستلمة.") if robust else
@@ -63,6 +84,31 @@ class EmbedLab:
             return
         msg=self.message.toPlainText()
         robust=bool(self.mode.currentIndex())
+        if self.attachment_path:
+            if robust:
+                self.error(self.t("Choose exact PNG mode for file attachments.","اختر وضع PNG الدقيق لإرفاق الملفات."))
+                return
+            if not self.attachment_fits():
+                self.error(self.t("File does not fit this image. Choose a smaller file or a larger image.","الملف أكبر من سعة الصورة. اختر ملفًا أصغر أو صورة أكبر."))
+                return
+            path=self.destination("attachment","png")
+            if not path:
+                return
+            def save_file():
+                result=embed_file(self.image,self.attachment_path)
+                self.write_image(path,result,"PNG",100)
+                return result
+            def saved_file(result):
+                self.results["embed"]=result
+                self.details["attachment"]=dict(name=Path(self.attachment_path).name,bytes=Path(self.attachment_path).stat().st_size,
+                    sha256=hashlib.sha256(Path(self.attachment_path).read_bytes()).hexdigest(),verified=True)
+                self.embview.show_image(result)
+                self.pixel_change.setText(self.t("File attached and verified in PNG. Send as a file/document.","تم إرفاق الملف والتحقق منه داخل PNG. أرسله كملف أو مستند.")+"  "+path)
+                self.written_path=path
+                self.open_saved.setEnabled(True)
+                self.check_received.setEnabled(True)
+            self.work(self.t("Attaching and verifying file","إرفاق الملف والتحقق منه"),save_file,saved_file)
+            return
         if not msg or len(msg.encode())>capacity(self.image,robust) or (robust and min(self.image.size)<512):
             self.error(self.t("Check the message length and image dimensions.","تحقق من طول الرسالة وأبعاد الصورة."))
             return
@@ -102,7 +148,33 @@ class EmbedLab:
         self.work(self.t("Embedding and verifying","تضمين وتحقق"),save,saved)
 
     def open_written(self):
-        self.receive_file(self.written_path)
+        if self.details.get("attachment"):
+            self.receive_attachment(self.written_path)
+        else:
+            self.receive_file(self.written_path)
+
+    def choose_attachment(self):
+        path=QFileDialog.getOpenFileName(self,self.t("Choose attachment","اختيار الملف المراد إرفاقه"),"")[0]
+        if path:
+            self.attachment_path=path
+            self.message.clear()
+            self.file_label.setText(Path(path).name)
+            self.mode.setCurrentIndex(0)
+            self.count()
+
+    def clear_attachment(self):
+        self.attachment_path=None
+        self.file_label.setText(self.t("No file attached","لم يتم إرفاق ملف"))
+        self.count()
+
+    def attachment_fits(self):
+        if not self.image or not self.attachment_path:
+            return False
+        path=Path(self.attachment_path)
+        try:
+            return len(path.name.encode("utf-8")) <= 4096 and 42+len(path.name.encode("utf-8"))+path.stat().st_size <= self.image.width*self.image.height*3//8
+        except OSError:
+            return False
 
     def verify_delivery(self,path=None):
         path=path or QFileDialog.getOpenFileName(self,self.t("Check received copy","فحص النسخة المستلمة"),"",FILTER)[0]

@@ -1,7 +1,7 @@
 from pathlib import Path
 from PySide6.QtWidgets import QApplication, QFileDialog
 from config import FILTER
-from core.steganography import extract
+from core.steganography import extract, extract_file, MessageError
 
 
 def read_message(image):
@@ -23,6 +23,8 @@ class ExtractLab:
         self.save_text=self.button(actions,"Save text…","حفظ النص…",self.export_message)
         self.copy_text.setEnabled(False)
         self.save_text.setEnabled(False)
+        self.save_attachment=self.button(actions,"Extract attached file…","استخراج الملف المرفق…",self.extract_attachment)
+        self.save_attachment.setEnabled(False)
 
     def export_message(self):
         path=QFileDialog.getSaveFileName(self,self.t("Save message","حفظ الرسالة"),str(Path(self.directory())/"message.txt"),"Text (*.txt)")[0]
@@ -38,12 +40,13 @@ class ExtractLab:
             return
         def read():
             data=self.source_data(path)
-            return data,read_message(data[0])
+            return data,read_message(data[0]),self.file_message(data[0])
         def show(pair):
-            data,result=pair
+            data,result,file_result=pair
             self.nav.setCurrentRow(2)
             self.loaded(data)
             self.show_message(result)
+            self.show_attachment(file_result)
         self.work(self.t("Reading image…","جارٍ قراءة الصورة…"),read,show)
 
     def show_message(self,data):
@@ -51,12 +54,46 @@ class ExtractLab:
         self.copy_text.setEnabled(data is not None)
         if data is None:
             self.decoded.clear()
-            self.read_status.setText(self.t("No intact message found. Try the original attachment.","تعذّرت قراءة رسالة سليمة. جرّب المرفق الأصلي."))
-            self.details["extraction"]=dict(CRC32_verified=False)
+            if not self.file_payload:
+                self.read_status.setText(self.t("No intact message found.","لم تُعثر على رسالة سليمة."))
+                self.details["extraction"]=dict(CRC32_verified=False)
         else:
             self.decoded.setPlainText(data[0])
             self.read_status.setText(self.t("Message checksum verified", "تم التحقق من سلامة نص الرسالة") + " · " + data[1])
             self.details["extraction"]=dict(mode=data[1],CRC32_verified=True)
+
+    @staticmethod
+    def file_message(image):
+        try:
+            return extract_file(image)
+        except MessageError:
+            return None
+
+    def show_attachment(self,result):
+        self.file_payload,self.file_name=result if result else (None,None)
+        self.save_attachment.setEnabled(result is not None)
+        if result:
+            self.decoded.clear()
+            self.save_text.setEnabled(False)
+            self.copy_text.setEnabled(False)
+            self.read_status.setText(self.t("Verified attached file: ","تم التحقق من الملف المرفق: ")+self.file_name)
+
+    def extract_attachment(self):
+        if self.file_payload:
+            destination=QFileDialog.getExistingDirectory(self,self.t("Choose extraction folder","اختر مجلد حفظ الملف"),self.directory())
+            if destination:
+                try:
+                    safe_name=Path(self.file_name.replace("\\", "/")).name
+                    if safe_name in ("", ".", ".."):
+                        raise ValueError("Invalid filename")
+                    target=Path(destination)/safe_name
+                    if target.exists():
+                        self.error(self.t("A file with this name already exists in the selected folder.","يوجد ملف بهذا الاسم في المجلد المحدد."))
+                        return
+                    target.write_bytes(self.file_payload)
+                    self.read_status.setText(self.t("File extracted and verified: ","تم استخراج الملف والتحقق منه: ")+str(target))
+                except (OSError, ValueError) as e:
+                    self.error(e)
 
     def decode(self):
         if self.ready():

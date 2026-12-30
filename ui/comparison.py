@@ -6,7 +6,7 @@ from core.image_loader import load_image
 from core.integrity_checker import checksum, identical
 from core.pixel_analyzer import histograms
 from core.quality_metrics import compare
-from core.steganography import extract
+from core.steganography import extract, extract_file
 from config import FILTER
 
 
@@ -47,6 +47,11 @@ class Comparison:
             data=dict(byte_identical=identical(self.path,path) and self.info["SHA256"]==info["SHA256"] if self.path else None,
                       received_message_verified=received_message is not None,
                       same_message=original_message==received_message if original_message is not None else None)
+            try:
+                _, attached_name = extract_file(image)
+                data.update(attached_file=attached_name, attached_file_verified=True)
+            except ValueError:
+                data.update(attached_file=None, attached_file_verified=False)
             diff=heat=None
             if self.image.size==image.size:
                 stats,diff,heat=compare(self.image,image)
@@ -78,6 +83,8 @@ class Comparison:
               self.t("Received message verified","سلامة الرسالة المستلمة")+"   "+verdict(data["received_message_verified"]),
               self.t("Original message recovered","استرجاع الرسالة الأصلية")+"   "+verdict(data["same_message"])]
         rows.extend(self.quality_lines(data))
+        if data.get("attached_file_verified"):
+            rows.append(self.t("Attached file verified","تم التحقق من الملف المرفق")+"   "+data["attached_file"])
         self.pairtext.setPlainText("\n".join(rows))
 
     def quality_lines(self,data):

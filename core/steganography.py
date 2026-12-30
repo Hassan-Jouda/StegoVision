@@ -1,6 +1,7 @@
 """Public, versioned UTF-8 frames. CRC detects damage. Neither mode encrypts."""
 import struct
 import zlib
+import hashlib
 import numpy as np
 from PIL import Image
 
@@ -106,3 +107,47 @@ def extract(image):
             except MessageError:
                 continue
     raise MessageError("No valid message")
+
+
+def embed_file(image, path):
+    """Attach an arbitrary file to an image using lossless PNG capacity."""
+    from pathlib import Path
+    from PIL import Image
+
+    path = Path(path)
+    name = path.name.encode("utf-8")
+    payload = path.read_bytes()
+    if not name or len(name) > 4096:
+        raise MessageError("Filename is too long")
+    frame = b"SVF1" + struct.pack(">HI", len(name), len(payload)) + hashlib.sha256(payload).digest() + name + payload
+    bits = np.unpackbits(np.frombuffer(frame, dtype=np.uint8))
+    rgb = np.array(image.convert("RGB"))
+    if bits.size > rgb.size:
+        raise MessageError("File exceeds PNG image capacity")
+    flat = rgb.reshape(-1)
+    flat[:bits.size] = (flat[:bits.size] & 254) | bits
+    result = Image.fromarray(rgb)
+    restored, _ = extract_file(result)
+    if restored != frame:
+        raise MessageError("Attached file verification failed")
+    return result
+
+
+def extract_file(image):
+    """Return the verified SVF1 frame. The caller chooses a save location."""
+    rgb = np.asarray(image.convert("RGB")).reshape(-1)
+    header_size = 4 + 2 + 4 + 32
+    if rgb.size < header_size * 8:
+        raise MessageError("No attached file")
+    header = np.packbits(rgb[:header_size * 8] & 1).tobytes()
+    magic, name_size, file_size = struct.unpack(">4sHI", header[:10])
+    if magic != b"SVF1" or not name_size or name_size > 4096:
+        raise MessageError("No attached file")
+    end = header_size + name_size + file_size
+    if end * 8 > rgb.size:
+        raise MessageError("Attached file is truncated")
+    frame = np.packbits(rgb[:end * 8] & 1).tobytes()
+    digest = frame[10:42]
+    if hashlib.sha256(frame[header_size + name_size:]).digest() != digest:
+        raise MessageError("Attached file checksum mismatch")
+    return frame, frame[header_size:header_size + name_size].decode("utf-8")

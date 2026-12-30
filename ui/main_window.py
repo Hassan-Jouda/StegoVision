@@ -295,12 +295,19 @@ class Studio(Dashboard, EmbedLab, ExtractLab, ImageAnalysis, Comparison, Transfo
         self.copy_text.setEnabled(False)
         self.delivery_status.clear()
         self.open_saved.setEnabled(False)
+        self.file_payload=self.file_name=None
+        self.file_label.setText(self.t("No file attached","لم يتم إرفاق ملف"))
+        self.attachment_path=None
         self.details.clear()
         self.original_comparison=None
         for v in (self.embview,self.labview,self.left,self.right,self.markview,self.readview,self.insview,self.homeview,self.labsource):
             v.scene().clear()
         for w in (self.decoded,self.read_status,self.labtext,self.pairtext,self.pixel_change,self.pixel_label):
             w.clear()
+        self.file_payload=self.file_name=None
+        self.save_attachment.setEnabled(False)
+        self.save_text.setEnabled(False)
+        self.copy_text.setEnabled(False)
         self.pairfig.clear()
         self.pairchart.draw_idle()
         self.filename.setText(self.info["name"])
