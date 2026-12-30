@@ -1,5 +1,6 @@
 from pathlib import Path
 import hashlib
+from PySide6.QtCore import QSignalBlocker
 from PySide6.QtWidgets import QTextEdit, QProgressBar, QFileDialog
 from config import FILTER
 from core.image_loader import load_image
@@ -7,7 +8,7 @@ from ui.extract_lab import read_message
 from core.steganography import embed, capacity
 from core.pixel_analyzer import pixel
 from core.compression_lab import transform
-from core.steganography import extract, embed_file
+from core.steganography import extract, embed_file, extract_file
 from PIL import Image
 
 
@@ -102,6 +103,7 @@ class EmbedLab:
                 self.results["embed"]=result
                 self.details["attachment"]=dict(name=Path(self.attachment_path).name,bytes=Path(self.attachment_path).stat().st_size,
                     sha256=hashlib.sha256(Path(self.attachment_path).read_bytes()).hexdigest(),verified=True)
+                self.details.pop("delivery",None)
                 self.embview.show_image(result)
                 self.pixel_change.setText(self.t("File attached and verified in PNG. Send as a file/document.","تم إرفاق الملف والتحقق منه داخل PNG. أرسله كملف أو مستند.")+"  "+path)
                 self.written_path=path
@@ -162,13 +164,31 @@ class EmbedLab:
             self.attachment_path=path
             self.message.clear()
             self.file_label.setText(Path(path).name)
-            self.mode.setCurrentIndex(0)
+            with QSignalBlocker(self.mode):
+                self.mode.setCurrentIndex(0)
+            self.message.setEnabled(False)
             self.count()
 
     def clear_attachment(self):
         self.attachment_path=None
         self.file_label.setText(self.t("No file attached","لم يتم إرفاق ملف"))
+        self.message.setEnabled(True)
         self.count()
+
+    def receive_attachment(self,path=None):
+        path=path or QFileDialog.getOpenFileName(self,self.t("Open PNG with attachment","فتح صورة PNG المحتوية على مرفق"),"", "PNG (*.png)")[0]
+        if not path:
+            return
+        def done(pair):
+            data,frame,name=pair
+            self.nav.setCurrentRow(2)
+            self.loaded(data)
+            self.show_attachment((frame,name))
+        def worker():
+            data=self.source_data(path)
+            frame,name=extract_file(data[0])
+            return data,frame,name
+        self.work(self.t("Opening attached file…","فتح الملف المرفق…"),worker,done)
 
     def attachment_fits(self):
         if not self.image or not self.attachment_path:

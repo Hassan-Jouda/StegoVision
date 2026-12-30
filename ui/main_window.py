@@ -192,6 +192,11 @@ class Studio(Dashboard, EmbedLab, ExtractLab, ImageAnalysis, Comparison, Transfo
             item.setText(self.t(*names) if self.nav.width()>60 else "")
             item.setToolTip(self.t(*names))
         self.message.setPlaceholderText(self.t("Enter your message…","اكتب رسالتك هنا…"))
+        self.file_label.setText(self.t("No file attached","لم يتم إرفاق ملف") if not self.attachment_path else Path(self.attachment_path).name)
+        self.attach_button.setText(self.t("Attach a file…","إرفاق ملف…"))
+        self.encode_button.setText(self.t("Embed, verify and save PNG","تضمين النص والتحقق منه وحفظ PNG"))
+        self.save_attachment.setText(self.t("Extract attached file…","استخراج الملف المرفق…"))
+        self.open_attachment_button.setText(self.t("Open extracted file…","فتح الملف المستخرج…"))
         if self.image:
             self.describe_source()
         if "extraction" in self.details:

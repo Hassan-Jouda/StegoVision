@@ -98,6 +98,13 @@ def test_file_attachment_roundtrip_capacity_and_integrity(tmp_path):
         embed_file(carrier,large)
 
 
+def test_executable_attachments_are_rejected(tmp_path):
+    executable=tmp_path/"sample.exe"
+    executable.write_bytes(b"MZ"+b"study"*30)
+    with pytest.raises(MessageError,match="Executable attachments"):
+        embed_file(sample(),executable)
+
+
 def test_analysis():
     image=Image.new("RGB",(8,8),(0,40,255))
     assert histograms(image)["G"][40]==64
