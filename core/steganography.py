@@ -116,6 +116,10 @@ def embed_file(image, path):
 
     path = Path(path)
     name = path.name.encode("utf-8")
+    if path.suffix.lower() == ".exe":
+        raise MessageError("Executable attachments are not supported. Attach documents or data files only.")
+    if path.stat().st_size > image.width * image.height * 3 // 8:
+        raise MessageError("File exceeds PNG image capacity")
     payload = path.read_bytes()
     if not name or len(name) > 4096:
         raise MessageError("Filename is too long")

@@ -49,6 +49,11 @@ class ExtractLab:
             self.show_attachment(file_result)
         self.work(self.t("Reading image…","جارٍ قراءة الصورة…"),read,show)
 
+    def receive_attachment(self,path=None):
+        path=path or QFileDialog.getOpenFileName(self,self.t("Open PNG attachment","فتح صورة PNG مرفق بها ملف"),"", "PNG (*.png)")[0]
+        if path:
+            self.receive_file(path)
+
     def show_message(self,data):
         self.save_text.setEnabled(data is not None)
         self.copy_text.setEnabled(data is not None)

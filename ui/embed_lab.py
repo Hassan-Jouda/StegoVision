@@ -7,7 +7,7 @@ from ui.extract_lab import read_message
 from core.steganography import embed, capacity
 from core.pixel_analyzer import pixel
 from core.compression_lab import transform
-from core.steganography import extract, embed_file, extract_file
+from core.steganography import extract, embed_file
 from PIL import Image
 
 
@@ -156,6 +156,9 @@ class EmbedLab:
     def choose_attachment(self):
         path=QFileDialog.getOpenFileName(self,self.t("Choose attachment","اختيار الملف المراد إرفاقه"),"")[0]
         if path:
+            if Path(path).suffix.lower()==".exe":
+                self.error(self.t("Executable files cannot be attached.","لا يمكن إرفاق ملفات تنفيذية."))
+                return
             self.attachment_path=path
             self.message.clear()
             self.file_label.setText(Path(path).name)
@@ -182,6 +185,12 @@ class EmbedLab:
             return
         def verify():
             received,info=load_image(path)
+            if self.details.get("attachment"):
+                frame,name=extract_file(received)
+                header_size=42
+                data=frame[header_size+len(name.encode("utf-8")):]
+                return dict(file=info["name"],attachment_verified=name==self.details["attachment"]["name"] and
+                            hashlib.sha256(data).hexdigest()==self.details["attachment"]["sha256"])
             original=extract(self.results["embed"])[0]
             result=read_message(received)
             return dict(file=info["name"],message_intact=result is not None,
@@ -194,7 +203,11 @@ class EmbedLab:
     def refresh_delivery_status(self):
         record=self.details.get("delivery")
         if record:
-            if record["same_message"]:
+            if record.get("attachment_verified"):
+                verdict=self.t("Original attachment verified","تم التحقق من الملف الأصلي")
+            elif "same_message" not in record:
+                verdict=self.t("Attachment does not match or is damaged","الملف مختلف أو تالف")
+            elif record["same_message"]:
                 verdict=self.t("Original message recovered","تم استرجاع الرسالة الأصلية")
             elif record["message_intact"]:
                 verdict=self.t("Contains a different message","تحتوي النسخة على رسالة مختلفة")
