@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.pytest_cache/
+build/
+dist/
+*.pyc
+output/
+*.log
+*.spec.bak
+config/__pycache__/
+core/__pycache__/
+tests/__pycache__/
+ui/__pycache__/
